@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DhobiTrack</title>
+<meta name="claude:search" content="DhobiTrack is a hostel laundry tracking app prototype. Students create orders, track stages, pay and report missing items; vendors update status; admins see service metrics. Laundry tag styled cards.">
+<style>
+:root{--bg:#eef2f3;--card:#fff;--ink:#14324a;--sub:#52606b;--act:#0b6e70;--on:#fff;--line:#cfdadc;--warn:#9a4b00;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1b24;--card:#182936;--ink:#e6eef2;--sub:#a5b6c1;--act:#5fc7c8;--on:#08252a;--line:#2e4656;--warn:#f4b26a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:440px;margin:auto;padding:16px}
+h1{font-size:26px;margin:4px 0 12px}h2{font-size:18px;margin:22px 0 8px}p{margin:6px 0}
+small,.sub{color:var(--sub)}
+nav{display:flex;gap:6px;margin-bottom:12px}nav button{flex:1}
+button,select,input,textarea{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 12px}
+button{cursor:pointer}button.go{background:var(--act);color:var(--on);border-color:var(--act);font-weight:700}
+button[aria-pressed=true]{border:2px solid var(--act);font-weight:700}
+.wide,select,textarea,input[type=file]{width:100%;margin-top:10px}
+.tag{background:var(--card);border:1px solid var(--line);border-radius:28px 10px 10px 28px;padding:14px 14px 14px 44px;margin-top:10px;position:relative}
+.tag:before{content:"";position:absolute;left:16px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:var(--bg);border:2px solid var(--act)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
+.steps{display:flex;gap:4px;margin-top:10px}.steps span{flex:1;border-top:6px solid var(--line);font-size:12px;padding-top:4px}.steps .on{border-color:var(--act);font-weight:700}
+img{max-width:100%;border-radius:10px;margin-top:8px}
+#toast{min-height:24px;color:var(--warn);font-weight:700}
+</style></head><body><main><h1>DhobiTrack</h1><nav id="nav"></nav><div id="toast" role="status"></div><div id="view"></div></main>
+<script>
+const ST=['Booked','Picked up','Washing','Ready','Delivered'],RATE={Shirts:12,Trousers:15,Others:10};
+const seed=()=>({n:143,orders:[{id:142,items:{Shirts:3,Trousers:2,Others:1},s:2,slot:'Morning, 8–10',due:'Thu',paid:false,stars:0,photo:''}],issues:[],notes:['Order #142 is being washed.']});
+let D;try{D=JSON.parse(localStorage.getItem('dt'))||seed()}catch(e){D=seed()}
+let role='Student',page='home',cur=142,draft,msg='';
+const $=id=>document.getElementById(id);
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const save=()=>{try{localStorage.setItem('dt',JSON.stringify(D))}catch(e){}};
+const cnt=o=>Object.values(o.items).reduce((a,b)=>a+b,0),amt=o=>Object.entries(o.items).reduce((a,[k,v])=>a+RATE[k]*v,0);
+const get=()=>D.orders.find(o=>o.id===cur);
+const btn=(label,act,cls='wide')=>`<button class="${cls}" onclick="${act}">${label}</button>`;
+const tag=(o,extra='')=>`<div class="tag"><div class="row"><b>Order #${o.id}</b><span>${ST[o.s]}</span></div><small>${cnt(o)} items, ₹${amt(o)}, ${o.paid?'paid':'unpaid'}. Due ${o.due}.</small>${extra}</div>`;
+function go(p,id){page=p;if(id)cur=id;msg='';if(p==='new')draft={items:{Shirts:0,Trousers:0,Others:0},scan:false,photo:'',slot:'Morning, 8–10'};render()}
+function setRole(r){role=r;go('home')}
+function step(k,d){draft.items[k]=Math.max(0,draft.items[k]+d);render()}
+function scan(){draft.scan=true;msg='Bag DT-0427 scanned (simulated).';render()}
+function photo(input){const f=input.files[0];if(!f)return;const i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=300;c.height=300*i.height/i.width;c.getContext('2d').drawImage(i,0,0,c.width,c.height);draft.photo=c.toDataURL('image/jpeg',.6);URL.revokeObjectURL(i.src);render()};i.src=URL.createObjectURL(f)}
+function place(){if(!draft.scan||!cnt(draft)){msg=draft.scan?'Add at least one item.':'Scan your bag QR first.';return render()}
+const o={id:D.n++,items:draft.items,s:0,slot:draft.slot,due:'in 2 days',paid:false,stars:0,photo:draft.photo};D.orders.unshift(o);D.notes.unshift(`Order #${o.id} booked for ${o.slot}.`);save();go('track',o.id)}
+function advance(id){const o=D.orders.find(x=>x.id===id);o.s++;D.notes.unshift(`Order #${id}: ${ST[o.s]}.`);save();msg=`#${id} marked ${ST[o.s]}. Student notified.`;render()}
+function pay(){get().paid=true;save();msg='Payment recorded (demo, no money moved).';render()}
+function rate(n){get().stars=n;save();render()}
+function report(){const text=$('desc').value.trim();if(!text){msg='Describe what is wrong, then send.';return render()}D.issues.unshift({id:cur,type:$('type').value,text,open:true,at:Date.now()});save();page='track';msg='Issue sent to the vendor.';render()}
+function resolve(i){const x=D.issues[i];x.open=false;x.hrs=(Date.now()-x.at)/36e5;D.notes.unshift(`Issue on #${x.id} resolved.`);save();render()}
+function reset(){D=seed();save();msg='Demo data reset.';render()}
+const issueList=fix=>D.issues.map((x,i)=>`<div class="tag"><b>#${x.id}: ${esc(x.type)}</b><p>${esc(x.text)}</p><div class="row"><small>${x.open?'Open':'Resolved'}</small>${fix&&x.open?btn('Resolve / सुलझाएँ',`resolve(${i})`,'go'):''}</div></div>`).join('')||'<p class="sub">No issues reported.</p>';
+function student(){
+if(page==='new')return `<h2>New order</h2>${btn(draft.scan?'✓ Bag scanned':'Scan bag QR','scan()')}${Object.keys(RATE).map(k=>`<div class="row"><span>${k} (₹${RATE[k]})</span><span>${btn('−',`step('${k}',-1)`,'')} <b>${draft.items[k]}</b> ${btn('+',`step('${k}',1)`,'')}</span></div>`).join('')}
+<label>Photo of clothes<input type="file" accept="image/*" onchange="photo(this)"></label>${draft.photo?`<img alt="Your clothes" src="${draft.photo}">`:''}
+<select aria-label="Pickup slot" onchange="draft.slot=this.value">${['Morning, 8–10','Afternoon, 1–3','Evening, 6–8'].map(s=>`<option ${s===draft.slot?'selected':''}>${s}</option>`).join('')}</select>
+${btn(`Confirm order (${cnt(draft)} items, ₹${amt(draft)})`,'place()','wide go')}${btn('Back',"go('home')")}`;
+const o=get();
+if(page==='track')return `<h2>Track order</h2>${tag(o,`<div class="steps">${ST.map((s,i)=>`<span class="${i<=o.s?'on':''}">${s}</span>`).join('')}</div>`)}
+<p class="sub">Pickup slot: ${o.slot}. Shirts ${o.items.Shirts}, trousers ${o.items.Trousers}, others ${o.items.Others}.</p>${o.photo?`<img alt="Handover photo" src="${o.photo}">`:''}
+${o.paid?'':btn(`Pay ₹${amt(o)} by UPI`,'pay()','wide go')}
+${o.s===4?`<h2>Rate the service</h2><div class="row">${[1,2,3,4,5].map(n=>`<button aria-label="${n} stars" onclick="rate(${n})">${n<=o.stars?'★':'☆'}</button>`).join('')}</div>`:''}
+${btn('Report an issue',"go('issue')")}${btn('Back',"go('home')")}`;
+if(page==='issue')return `<h2>Report an issue on #${cur}</h2><select id="type" aria-label="Issue type"><option>Missing item</option><option>Damaged item</option><option>Wrong item</option><option>Billing</option><option>Delay</option></select><textarea id="desc" rows="4" aria-label="Description" placeholder="Which item, and what happened?"></textarea>${btn('Send issue','report()','wide go')}${btn('Back',"go('track')")}`;
+return `${btn('+ New order',"go('new')",'wide go')}<h2>Your orders</h2>${D.orders.map(o=>tag(o,btn('View order',`go('track',${o.id})`))).join('')}<h2>Notifications</h2>${D.notes.slice(0,4).map(n=>`<p>${n}</p>`).join('')}<h2>Your issues</h2>${issueList(false)}`}
+function vendor(){const q=D.orders.filter(o=>o.s<4);return `<h2>Work queue / काम</h2>${q.map(o=>tag(o,btn(`Scan: mark ${ST[o.s+1]}`,`advance(${o.id})`,'wide go'))).join('')||'<p class="sub">All orders delivered.</p>'}<h2>Issues / शिकायतें</h2>${issueList(true)}`}
+function admin(){const r=D.orders.filter(o=>o.stars),c=D.issues.filter(x=>!x.open);
+const k=[['Total orders',D.orders.length],['Delivered',D.orders.filter(o=>o.s===4).length],['Items tracked',D.orders.reduce((a,o)=>a+cnt(o),0)],['Open issues',D.issues.length-c.length],['Average resolution',c.length?(c.reduce((a,x)=>a+x.hrs,0)/c.length).toFixed(1)+' h':'No data'],['Vendor rating',r.length?(r.reduce((a,o)=>a+o.stars,0)/r.length).toFixed(1)+' / 5':'No ratings'],['Revenue collected','₹'+D.orders.filter(o=>o.paid).reduce((a,o)=>a+amt(o),0)]];
+return `<h2>Hostel dashboard</h2>${k.map(([a,b])=>`<div class="tag row"><span>${a}</span><b>${b}</b></div>`).join('')}${btn('Reset demo data','reset()')}`}
+function render(){$('nav').innerHTML=['Student','Vendor','Admin'].map(r=>`<button aria-pressed="${r===role}" onclick="setRole('${r}')">${r}</button>`).join('');$('toast').textContent=msg;$('view').innerHTML=role==='Student'?student():role==='Vendor'?vendor():admin()}
+render();
+</script></body></html>
